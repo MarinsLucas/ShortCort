@@ -1,25 +1,34 @@
 """Janela principal."""
 from __future__ import annotations
 
+import shutil
+import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
-    QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+    QButtonGroup, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollBar, QVBoxLayout, QWidget,
 )
 
 from .models import IN, OUT, format_time, pair_pins
 from .render import (BLACK, BLUR, FILL, FIT, Job, Renderer, RenderSettings,
                      VideoInfo, build_command, probe)
+from .subtitle_dialog import SubtitleDialog
+from .subtitles import SubtitleStyle, build_ass, build_events, build_srt
 from .timeline import Timeline
+from .transcriber import Transcriber
 from .video_view import VideoView
 from .waveform import WaveformLoader
 
 VIDEO_FILTER = "Vídeos (*.mp4 *.mkv *.mov *.avi *.webm *.m4v *.flv *.ts);;Todos os arquivos (*)"
 RESOLUTIONS = [("1080 × 1920", 1080, 1920), ("720 × 1280", 720, 1280)]
+
+
+def replace_style(style: SubtitleStyle) -> SubtitleStyle:
+    return SubtitleStyle.from_json(style.to_json())  # cópia independente
 
 
 def _button(text: str, name: str = "", tip: str = "") -> QPushButton:
@@ -52,6 +61,10 @@ class MainWindow(QMainWindow):
         self.player.setAudioOutput(self.audio)
         self.renderer = Renderer(self)
         self.waveform = WaveformLoader(self)
+        self.transcriber = Transcriber(self)
+        self.sub_style = SubtitleStyle()
+        self._tmp_dir: Path | None = None
+        self._pending: tuple | None = None
 
         self._build_ui()
         self._build_shortcuts()
@@ -152,6 +165,12 @@ class MainWindow(QMainWindow):
         row1.addSpacing(16)
         row1.addWidget(_label("Resolução"))
         row1.addWidget(self.cmb_res)
+        row1.addSpacing(16)
+        self.chk_subs = QCheckBox("Legendas automáticas")
+        self.chk_subs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_style = _button("Estilo…", tip="Aparência das legendas, idioma e modelo")
+        row1.addWidget(self.chk_subs)
+        row1.addWidget(self.btn_style)
         row1.addStretch(1)
         pl.addLayout(row1)
 
@@ -190,7 +209,8 @@ class MainWindow(QMainWindow):
 
         self.output_widgets = [self.btn_fit, self.btn_fill, self.cmb_bg, self.cmb_res,
                                self.ed_dir, self.btn_dir, self.ed_name, self.btn_render,
-                               self.btn_open, self.btn_in, self.btn_out, self.btn_del]
+                               self.btn_open, self.btn_in, self.btn_out, self.btn_del,
+                               self.chk_subs, self.btn_style]
         root.addWidget(panel)
 
     def _build_shortcuts(self) -> None:
@@ -218,7 +238,12 @@ class MainWindow(QMainWindow):
         self.btn_del.clicked.connect(self._remove_pin)
         self.btn_dir.clicked.connect(self._choose_dir)
         self.btn_render.clicked.connect(self.render)
-        self.btn_cancel.clicked.connect(self.renderer.cancel)
+        self.btn_cancel.clicked.connect(self._cancel)
+        self.btn_style.clicked.connect(self._edit_style)
+        self.chk_subs.toggled.connect(lambda _c: self._on_output_changed())
+        self.transcriber.status.connect(self.lbl_status.setText)
+        self.transcriber.progress.connect(lambda f: self.progress.setValue(int(f * 1000)))
+        self.transcriber.finished.connect(self._on_transcribed)
         self.mode_group.buttonClicked.connect(lambda _b: self._on_output_changed())
         self.cmb_bg.currentIndexChanged.connect(lambda _i: self._on_output_changed())
         self.cmb_res.currentIndexChanged.connect(lambda _i: self._on_output_changed())
@@ -242,6 +267,8 @@ class MainWindow(QMainWindow):
         self.cmb_bg.setCurrentIndex(max(0, self.cmb_bg.findData(s.value("background", BLUR))))
         self.cmb_res.setCurrentIndex(min(int(s.value("resolution", 0)), self.cmb_res.count() - 1))
         self.ed_dir.setText(s.value("output_dir", str(Path.home() / "Vídeos")))
+        self.chk_subs.setChecked(s.value("subtitles", False, type=bool))
+        self.sub_style = SubtitleStyle.from_json(s.value("subtitle_style"))
         self._on_output_changed()
 
     def _save_settings(self) -> None:
@@ -251,22 +278,24 @@ class MainWindow(QMainWindow):
         s.setValue("background", st.background)
         s.setValue("resolution", self.cmb_res.currentIndex())
         s.setValue("output_dir", self.ed_dir.text())
+        s.setValue("subtitles", self.chk_subs.isChecked())
+        s.setValue("subtitle_style", self.sub_style.to_json())
 
     def closeEvent(self, event) -> None:
-        if self.renderer.running:
-            answer = QMessageBox.question(self, "Renderizando",
+        if self.busy:
+            answer = QMessageBox.question(self, "Processando",
                                           "Uma renderização está em andamento. Cancelar e sair?")
             if answer != QMessageBox.StandardButton.Yes:
                 event.ignore()
                 return
-            self.renderer.cancel()
+            self._cancel()
         self.waveform.cancel()
         self._save_settings()
         super().closeEvent(event)
 
     # ---------------------------------------------------------------- vídeo
     def open_dialog(self) -> None:
-        if self.renderer.running:
+        if self.busy:
             return
         start = self.settings.value("open_dir", str(Path.home()))
         path, _ = QFileDialog.getOpenFileName(self, "Abrir vídeo", start, VIDEO_FILTER)
@@ -306,7 +335,7 @@ class MainWindow(QMainWindow):
 
     def dropEvent(self, e) -> None:
         urls = [u for u in e.mimeData().urls() if u.isLocalFile()]
-        if urls and not self.renderer.running:
+        if urls and not self.busy:
             self.open_video(Path(urls[0].toLocalFile()))
 
     def toggle_play(self) -> None:
@@ -353,15 +382,15 @@ class MainWindow(QMainWindow):
 
     # ----------------------------------------------------------------- pins
     def _add_pin(self, kind: str) -> None:
-        if not self.renderer.running:
+        if not self.busy:
             self.timeline.add_pin(kind)
 
     def _remove_pin(self) -> None:
-        if not self.renderer.running:
+        if not self.busy:
             self.timeline.remove_selected()
 
     def _remove_last_pin(self) -> None:
-        if not self.renderer.running:
+        if not self.busy:
             self.timeline.remove_last()
 
     def _sync_scrollbar(self) -> None:
@@ -375,6 +404,23 @@ class MainWindow(QMainWindow):
         self.scroll.blockSignals(False)
 
     # ---------------------------------------------------------------- saída
+    @property
+    def busy(self) -> bool:
+        return self.renderer.running or self.transcriber.running
+
+    def _cancel(self) -> None:
+        self.transcriber.cancel()
+        self.renderer.cancel()
+
+    def _edit_style(self) -> None:
+        video = self.info.path if self.info else None
+        self.player.pause()
+        dlg = SubtitleDialog(self.sub_style, self.render_settings(), video,
+                             self.timeline.position, self)
+        if dlg.exec():
+            self.sub_style = dlg.style()
+            self._save_settings()
+
     def render_settings(self) -> RenderSettings:
         w, h = self.cmb_res.currentData()
         return RenderSettings(
@@ -386,8 +432,9 @@ class MainWindow(QMainWindow):
     def _on_output_changed(self) -> None:
         st = self.render_settings()
         fit = st.mode == FIT
-        self.cmb_bg.setEnabled(fit and not self.renderer.running)
+        self.cmb_bg.setEnabled(fit and not self.busy)
         self.lbl_bg.setEnabled(fit)
+        self.btn_style.setEnabled(self.chk_subs.isChecked() and not self.busy)
         self.video.set_mode(st.mode, st.width, st.height)
 
     def _choose_dir(self) -> None:
@@ -411,13 +458,13 @@ class MainWindow(QMainWindow):
                 text += f"  ·  {len(orphans)} pin(s) sem par"
         self.lbl_segments.setText(text)
         self.btn_render.setText(f"Renderizar {n} corte" + ("s" if n != 1 else "") if n else "Renderizar")
-        busy = self.renderer.running
+        busy = self.busy
         self.btn_render.setEnabled(has_video and n > 0 and not busy)
         for b in (self.btn_in, self.btn_out, self.btn_del, self.btn_play):
             b.setEnabled(has_video and not busy)
 
     def render(self) -> None:
-        if self.info is None or self.renderer.running:
+        if self.info is None or self.busy:
             return
         segments = self.timeline.segments()
         if not segments:
@@ -446,13 +493,44 @@ class MainWindow(QMainWindow):
             return
 
         st = self.render_settings()
-        jobs = [Job(build_command(self.info.path, st, a.time, b.time, out), b.time - a.time, out)
-                for (a, b), out in zip(segments, outputs)]
+        spans = [(a.time, b.time) for a, b in segments]
         self._out_dir = out_dir
         self._save_settings()
         self.player.pause()
-        self.renderer.start(jobs)
+        if self.chk_subs.isChecked():
+            self._pending = (spans, outputs, st, replace_style(self.sub_style))
+            self.transcriber.start(self.info.path, spans, self.sub_style.model, self.sub_style.language)
+            self.lbl_status.setText("Preparando transcrição…")
+        else:
+            self._start_render(spans, outputs, st)
         self._set_busy(True)
+
+    def _start_render(self, spans, outputs, st: RenderSettings, ass_files=None) -> None:
+        ass_files = ass_files or [None] * len(spans)
+        jobs = [Job(build_command(self.info.path, st, a, b, out, ass), b - a, out)
+                for (a, b), out, ass in zip(spans, outputs, ass_files)]
+        self.renderer.start(jobs)
+
+    def _on_transcribed(self, ok: bool, message: str, results: dict) -> None:
+        pending, self._pending = self._pending, None
+        if not ok or pending is None:
+            self._set_busy(False)
+            if message and message != "Transcrição cancelada.":
+                QMessageBox.warning(self, "Erro na transcrição", message)
+            return
+        spans, outputs, st, style = pending
+        self._tmp_dir = Path(tempfile.mkdtemp(prefix="cortes_"))
+        ass_files = []
+        for i, ((a, b), out) in enumerate(zip(spans, outputs)):
+            words = results.get(i, [])
+            duration = b - a
+            ass = self._tmp_dir / f"{i + 1:02d}.ass"
+            events = build_events(words, style, duration)
+            ass.write_text(build_ass(events, style, st.width, st.height), encoding="utf-8")
+            ass_files.append(ass)
+            out.with_suffix(".srt").write_text(build_srt(words, style, duration), encoding="utf-8")
+        self._start_render(spans, outputs, st, ass_files)
+        self._update_state()
 
     def _set_busy(self, busy: bool) -> None:
         for w in self.output_widgets:
@@ -467,6 +545,9 @@ class MainWindow(QMainWindow):
         self.lbl_status.setText(f"{message}  {frac * 100:.0f}%")
 
     def _on_render_finished(self, ok: bool, message: str) -> None:
+        if self._tmp_dir is not None:
+            shutil.rmtree(self._tmp_dir, ignore_errors=True)
+            self._tmp_dir = None
         self._set_busy(False)
         if ok:
             box = QMessageBox(self)

@@ -21,9 +21,11 @@ vez para uma pasta.
      restante é preenchido com preto ou com o próprio vídeo desfocado.
    - **Preencher**: zoom no centro do vídeo ocupando a tela toda (as laterais
      são cortadas). O preview escurece a área que será cortada.
-5. Escolher **onde salvar** e o **nome da pasta**.
-6. **Renderizar**: cada par início → fim vira um arquivo
-   `<nome-da-pasta>/<nome-da-pasta>_01.mp4`, `_02.mp4`, …
+5. Opcional: ligar **Legendas automáticas** e ajustar o estilo em **Estilo…**.
+6. Escolher **onde salvar** e o **nome da pasta**.
+7. **Renderizar**: cada par início → fim vira um arquivo
+   `<nome-da-pasta>/<nome-da-pasta>_01.mp4`, `_02.mp4`, … (com legendas, também
+   um `_01.srt` com o texto ao lado de cada vídeo).
 
 ## Regras dos pins
 
@@ -31,6 +33,35 @@ vez para uma pasta.
 - Dois inícios seguidos: vale o mais recente; o anterior fica "sem par".
 - Um fim sem início antes dele fica "sem par".
 - Pins sem par aparecem esmaecidos na timeline e são ignorados na renderização.
+
+## Legendas automáticas
+
+1. Cada trecho é transcrito localmente pelo **Whisper** (`faster-whisper`, na GPU
+   NVIDIA quando disponível, senão na CPU), com o tempo de cada palavra. O filtro
+   de voz (VAD) fica ligado para evitar que o Whisper "invente" frases em
+   trechos sem fala.
+2. As palavras são agrupadas em blocos curtos (quebrando em pausas e fim de
+   frase) e viram um arquivo de legenda `.ass`.
+3. O ffmpeg queima a legenda no vídeo com o filtro `ass` (libass).
+
+A transcrição roda em um processo separado (`transcribe_worker.py`), para a
+janela não travar e para isolar o uso da GPU.
+
+### Estilo (janela "Estilo…")
+
+Com **prévia real**, renderizada pelo próprio ffmpeg/libass sobre o quadro atual
+do vídeo, então o que aparece na prévia é o que sai no vídeo.
+
+- **Estilo**: *Palavra destacada* (padrão, estilo shorts: a palavra falada
+  muda de cor e aumenta) ou *Frase simples*.
+- Fonte, tamanho, negrito, MAIÚSCULAS.
+- Cor do texto, cor e aumento do destaque, cor e espessura do contorno, sombra.
+- Palavras por vez e posição vertical.
+- Transcrição: idioma (ou detecção automática) e modelo
+  (`large-v3-turbo` recomendado; `large-v3`, `medium`, `small`).
+
+O estilo fica salvo entre sessões. Os tamanhos são definidos para 1920 px de
+altura e escalam com a resolução escolhida.
 
 ## Interface
 
@@ -48,7 +79,8 @@ vez para uma pasta.
 │ │   ▶████████◀       ▶██████◀        (pins e trechos)       │ │
 │ └──────────────────────────────────────────────────────────┘ │
 ├──────────────────────────────────────────────────────────────┤
-│ Formato [Encaixar|Preencher]  Fundo [Desfocado]  [1080×1920]  │
+│ Formato [Encaixar|Preencher] Fundo [Desfocado] [1080×1920]    │
+│ [✓] Legendas automáticas [Estilo…]                           │
 │ Salvar em [~/Vídeos      ][…]  Nome da pasta [meu_video_cortes]│
 │                                         [Renderizar 3 cortes] │
 └──────────────────────────────────────────────────────────────┘
@@ -84,6 +116,8 @@ vez para uma pasta.
 - **Python 3** + **PySide6** (Qt 6): interface e player de preview
   (`QMediaPlayer`, que no Qt 6 usa ffmpeg internamente).
 - **numpy**: cálculo dos picos da forma de onda.
+- **faster-whisper** (+ `nvidia-cublas-cu12`, `nvidia-cudnn-cu12` para a GPU):
+  transcrição. O modelo é baixado no primeiro uso para `~/.cache/huggingface`.
 - **ffmpeg / ffprobe** do sistema: leitura das informações do vídeo e renderização.
 - Renderização em processo separado (`QProcess`), com barra de progresso lida de
   `ffmpeg -progress` e botão de cancelar.
@@ -116,6 +150,10 @@ shorts/
     ├── video_view.py   preview do vídeo + máscara do modo Preencher
     ├── timeline.py     widget da timeline (régua, onda, pins, trechos, zoom)
     ├── waveform.py     extração da forma de onda do áudio (ffmpeg + numpy)
+    ├── subtitles.py    estilo das legendas, blocos de palavras, geração .ass/.srt
+    ├── subtitle_dialog.py  janela de estilo com prévia real
+    ├── transcriber.py  roda o worker de transcrição e repassa o progresso
+    ├── transcribe_worker.py  processo separado com o faster-whisper
     ├── models.py       pins, pareamento, formatação de tempo
     ├── render.py       ffprobe, montagem dos comandos e fila de renderização
     └── style.py        tema escuro
@@ -137,3 +175,5 @@ pip --python .venv/bin/python install -r requirements.txt
 - Preview do resultado vertical antes de renderizar.
 - Escolha de qualidade (CRF/preset) e de outras resoluções.
 - Desfazer (`Ctrl+Z`) para operações nos pins.
+- Revisar/editar o texto das legendas antes de renderizar.
+- Mais estilos de legenda: caixa de fundo atrás da palavra, animação de entrada.

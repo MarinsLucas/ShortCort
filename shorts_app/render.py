@@ -58,8 +58,28 @@ def _even(n: float) -> int:
     return max(2, int(round(n / 2)) * 2)
 
 
-def build_filter(s: RenderSettings) -> str:
-    """filter_complex que gera o rótulo [v]."""
+def _escape(text: str, chars: str) -> str:
+    return "".join("\\" + c if c in chars else c for c in text)
+
+
+def _filter_path(path: Path) -> str:
+    """Caminho como valor de opção dentro de um filter_complex.
+
+    O ffmpeg interpreta escapes em dois níveis: primeiro o grafo
+    (separadores de filtros), depois as opções do filtro.
+    """
+    return _escape(_escape(str(path), "\\':"), "\\'[],;")
+
+
+def build_filter(s: RenderSettings, ass: Path | None = None) -> str:
+    """filter_complex que gera o rótulo [v]; com `ass`, queima a legenda."""
+    base = _build_frame_filter(s)
+    if ass is not None:
+        base = base[: -len("[v]")] + f",ass=filename={_filter_path(ass)}[v]"
+    return base
+
+
+def _build_frame_filter(s: RenderSettings) -> str:
     w, h = s.width, s.height
     if s.mode == FILL:
         return (f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,"
@@ -76,11 +96,12 @@ def build_filter(s: RenderSettings) -> str:
             f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1[v]")
 
 
-def build_command(src: Path, s: RenderSettings, start: float, end: float, out: Path) -> list[str]:
+def build_command(src: Path, s: RenderSettings, start: float, end: float, out: Path,
+                  ass: Path | None = None) -> list[str]:
     return [
         "ffmpeg", "-hide_banner", "-y", "-nostats", "-progress", "pipe:1",
         "-ss", f"{start:.3f}", "-i", str(src), "-t", f"{end - start:.3f}",
-        "-filter_complex", build_filter(s),
+        "-filter_complex", build_filter(s, ass),
         "-map", "[v]", "-map", "0:a?",
         "-c:v", "libx264", "-preset", "medium", "-crf", str(s.crf), "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k",
