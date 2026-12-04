@@ -1,0 +1,13 @@
+# Ambiente virtual Python (recriado a partir do requirements.txt)
+.venv/
+venv/
+
+# Cache do Python
+__pycache__/
+*.py[cod]
+
+# Editores e sistema
+.vscode/
+.idea/
+*.swp
+.DS_Store

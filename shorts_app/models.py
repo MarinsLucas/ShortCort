@@ -1,0 +1,51 @@
+"""Pins da timeline e utilitários de tempo."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+IN = "in"
+OUT = "out"
+
+
+@dataclass(eq=False)
+class Pin:
+    time: float  # segundos
+    kind: str    # IN ou OUT
+
+
+def pair_pins(pins: list[Pin]) -> tuple[list[tuple[Pin, Pin]], list[Pin]]:
+    """Pareia cada início com o próximo fim.
+
+    Retorna (segmentos, órfãos). Dois inícios seguidos: vale o mais recente.
+    Fim sem início antes: órfão. Trechos de duração zero são descartados.
+    """
+    segments: list[tuple[Pin, Pin]] = []
+    orphans: list[Pin] = []
+    open_in: Pin | None = None
+    for p in sorted(pins, key=lambda p: (p.time, p.kind != IN)):
+        if p.kind == IN:
+            if open_in is not None:
+                orphans.append(open_in)
+            open_in = p
+        elif open_in is None:
+            orphans.append(p)
+        else:
+            if p.time > open_in.time:
+                segments.append((open_in, p))
+            else:
+                orphans.extend((open_in, p))
+            open_in = None
+    if open_in is not None:
+        orphans.append(open_in)
+    return segments, orphans
+
+
+def format_time(seconds: float, decimals: int = 1) -> str:
+    seconds = max(0.0, seconds)
+    h, rem = divmod(seconds, 3600)
+    m, s = divmod(rem, 60)
+    width = 3 + decimals if decimals else 2
+    s_txt = f"{s:0{width}.{decimals}f}"
+    if h >= 1:
+        return f"{int(h)}:{int(m):02d}:{s_txt}"
+    return f"{int(m):02d}:{s_txt}"

@@ -1,0 +1,139 @@
+# Cortes Verticais
+
+Programa para Linux que transforma trechos de um vídeo horizontal em vídeos
+verticais (shorts/reels/tiktok). Você abre um vídeo, marca na timeline onde
+cada corte começa e termina, escolhe o enquadramento e renderiza tudo de uma
+vez para uma pasta.
+
+## Objetivo
+
+- Interface **limpa e simples**: uma janela com preview, timeline e um painel de saída.
+- Marcação rápida pelo teclado, sem menus escondidos.
+- Todo o processamento de vídeo é feito pelo **ffmpeg**.
+
+## Fluxo de uso
+
+1. **Abrir** um vídeo (botão, `Ctrl+O` ou arrastar o arquivo para a janela).
+2. Assistir e navegar no preview / timeline.
+3. Marcar **pins de início** (`I`) e **pins de fim** (`O`) na posição atual.
+4. Escolher o **formato** da saída:
+   - **Encaixar**: o vídeo inteiro aparece, menor, centralizado; o espaço
+     restante é preenchido com preto ou com o próprio vídeo desfocado.
+   - **Preencher**: zoom no centro do vídeo ocupando a tela toda (as laterais
+     são cortadas). O preview escurece a área que será cortada.
+5. Escolher **onde salvar** e o **nome da pasta**.
+6. **Renderizar**: cada par início → fim vira um arquivo
+   `<nome-da-pasta>/<nome-da-pasta>_01.mp4`, `_02.mp4`, …
+
+## Regras dos pins
+
+- Os pins são ordenados por tempo e cada **início** é pareado com o **próximo fim**.
+- Dois inícios seguidos: vale o mais recente; o anterior fica "sem par".
+- Um fim sem início antes dele fica "sem par".
+- Pins sem par aparecem esmaecidos na timeline e são ignorados na renderização.
+
+## Interface
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ [Abrir vídeo]  nome_do_arquivo.mp4                            │
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+│                        PREVIEW                               │
+│                                                              │
+├──────────────────────────────────────────────────────────────┤
+│ ▶  01:23.4 / 12:00.0       [Início I] [Fim O] [Remover]  3 cortes │
+│ ┌──────────────────────────────────────────────────────────┐ │
+│ │ 0:00    0:10    0:20    0:30   (régua)                    │ │
+│ │   ▶████████◀       ▶██████◀        (pins e trechos)       │ │
+│ └──────────────────────────────────────────────────────────┘ │
+├──────────────────────────────────────────────────────────────┤
+│ Formato [Encaixar|Preencher]  Fundo [Desfocado]  [1080×1920]  │
+│ Salvar em [~/Vídeos      ][…]  Nome da pasta [meu_video_cortes]│
+│                                         [Renderizar 3 cortes] │
+└──────────────────────────────────────────────────────────────┘
+```
+
+### Atalhos
+
+| Tecla              | Ação                                  |
+|--------------------|---------------------------------------|
+| `Espaço`           | Play / pausa                          |
+| `I`                | Pin de início na posição atual        |
+| `O`                | Pin de fim na posição atual           |
+| `Delete`           | Remove o pin selecionado              |
+| `Backspace`        | Remove o último pin criado            |
+| `←` / `→`          | Volta / avança 1 s                    |
+| `Shift + ←/→`      | Volta / avança 5 s                    |
+| `,` / `.`          | Volta / avança 1 quadro               |
+| `Ctrl+O`           | Abrir vídeo                           |
+
+### Timeline (mouse)
+
+- Clique ou arraste no fundo: move o cursor de reprodução.
+- Arrastar um pin: muda o tempo dele (o preview acompanha).
+- Clique direito num pin: remove.
+- Roda do mouse: zoom em volta do ponteiro. `Shift` + roda: desloca.
+- Barra de rolagem abaixo da timeline (ou arrastar com o botão do meio): desloca
+  a timeline quando há zoom.
+- A forma de onda do áudio aparece ao fundo da timeline (extraída pelo ffmpeg em
+  segundo plano ao abrir o vídeo).
+
+## Tecnologia
+
+- **Python 3** + **PySide6** (Qt 6): interface e player de preview
+  (`QMediaPlayer`, que no Qt 6 usa ffmpeg internamente).
+- **numpy**: cálculo dos picos da forma de onda.
+- **ffmpeg / ffprobe** do sistema: leitura das informações do vídeo e renderização.
+- Renderização em processo separado (`QProcess`), com barra de progresso lida de
+  `ffmpeg -progress` e botão de cancelar.
+
+### Comandos do ffmpeg (exemplo 1080×1920)
+
+Corte: `-ss <início> -i entrada -t <duração>` (com recodificação, o corte é
+preciso no quadro).
+
+- Preencher:
+  `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920`
+- Encaixar, fundo preto:
+  `scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black`
+- Encaixar, fundo desfocado: o vídeo é dividido em dois; uma cópia é ampliada,
+  cortada e desfocada como fundo, e a outra é reduzida e sobreposta no centro.
+
+Codificação: H.264 (`libx264`, CRF 20, `yuv420p`), áudio AAC 192k,
+`+faststart`.
+
+## Estrutura
+
+```
+shorts/
+├── PROJETO.md          este documento
+├── run.sh              inicia o programa
+├── requirements.txt
+└── shorts_app/
+    ├── __main__.py     ponto de entrada
+    ├── main_window.py  janela principal, atalhos, ligação entre as partes
+    ├── video_view.py   preview do vídeo + máscara do modo Preencher
+    ├── timeline.py     widget da timeline (régua, onda, pins, trechos, zoom)
+    ├── waveform.py     extração da forma de onda do áudio (ffmpeg + numpy)
+    ├── models.py       pins, pareamento, formatação de tempo
+    ├── render.py       ffprobe, montagem dos comandos e fila de renderização
+    └── style.py        tema escuro
+```
+
+## Instalação
+
+```bash
+sudo apt install ffmpeg            # se ainda não tiver
+python3 -m venv --without-pip .venv
+pip --python .venv/bin/python install -r requirements.txt
+./run.sh
+```
+
+## Próximos passos (ideias)
+
+- Salvar e carregar os pins de um projeto (JSON ao lado do vídeo).
+- Deslocar o enquadramento no modo Preencher (quando o foco não está no centro).
+- Preview do resultado vertical antes de renderizar.
+- Escolha de qualidade (CRF/preset) e de outras resoluções.
+- Desfazer (`Ctrl+Z`) para operações nos pins.
