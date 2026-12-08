@@ -16,11 +16,18 @@ vez para uma pasta.
 1. **Abrir** um vídeo (botão, `Ctrl+O` ou arrastar o arquivo para a janela).
 2. Assistir e navegar no preview / timeline.
 3. Marcar **pins de início** (`I`) e **pins de fim** (`O`) na posição atual.
-4. Escolher o **formato** da saída:
-   - **Encaixar**: o vídeo inteiro aparece, menor, centralizado; o espaço
-     restante é preenchido com preto ou com o próprio vídeo desfocado.
-   - **Preencher**: zoom no centro do vídeo ocupando a tela toda (as laterais
-     são cortadas). O preview escurece a área que será cortada.
+4. Cada corte tem o seu **formato**:
+   - **Encaixar** (azul na timeline): o vídeo inteiro aparece, menor,
+     centralizado; o espaço restante é preenchido com preto ou com o próprio
+     vídeo desfocado.
+   - **Preencher** (laranja na timeline): zoom no centro do vídeo ocupando a
+     tela toda (as laterais são cortadas). O preview escurece a área que será
+     cortada quando o cursor está num corte desse formato.
+
+   O seletor **Novos cortes** do painel define o formato com que cada novo
+   corte nasce. Para trocar um corte já marcado: **botão direito** nele na
+   timeline → *Trocar para Preencher/Encaixar*. O formato fica guardado no pin
+   de início do corte.
 5. Opcional: ligar **Legendas automáticas** e ajustar o estilo em **Estilo…**.
 6. Escolher **onde salvar** e o **nome da pasta**.
 7. **Renderizar**: cada par início → fim vira um arquivo
@@ -78,7 +85,7 @@ altura e escalam com a resolução escolhida.
 │ │   ▶████████◀       ▶██████◀        (pins e trechos)       │ │
 │ └──────────────────────────────────────────────────────────┘ │
 ├──────────────────────────────────────────────────────────────┤
-│ Formato [Encaixar|Preencher] Fundo [Desfocado] [1080×1920]    │
+│ Novos cortes [Encaixar|Preencher] Fundo [Desfocado] [1080×1920]│
 │ [✓] Legendas automáticas [Estilo…]                           │
 │ Salvar em [~/Vídeos      ][…]  Nome da pasta [meu_video_cortes]│
 │                                         [Renderizar 3 cortes] │
@@ -103,7 +110,8 @@ altura e escalam com a resolução escolhida.
 
 - Clique ou arraste no fundo: move o cursor de reprodução.
 - Arrastar um pin: muda o tempo dele (o preview acompanha).
-- Clique direito num pin: remove.
+- Botão direito num corte: menu com *Trocar para Preencher/Encaixar* (e
+  *Remover pin*, se o clique for em cima de um pin).
 - Roda do mouse: zoom em volta do ponteiro. `Shift` + roda: desloca.
 - Barra de rolagem abaixo da timeline (ou arrastar com o botão do meio): desloca
   a timeline quando há zoom.

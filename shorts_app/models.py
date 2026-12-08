@@ -6,11 +6,16 @@ from dataclasses import dataclass
 IN = "in"
 OUT = "out"
 
+FIT = "fit"     # encaixar: vídeo inteiro, menor
+FILL = "fill"   # preencher: zoom no centro
+MODE_NAMES = {FIT: "Encaixar", FILL: "Preencher"}
+
 
 @dataclass(eq=False)
 class Pin:
     time: float  # segundos
     kind: str    # IN ou OUT
+    mode: str = FIT  # formato do corte (usado no pin de início)
 
 
 def pair_pins(pins: list[Pin]) -> tuple[list[tuple[Pin, Pin]], list[Pin]]:

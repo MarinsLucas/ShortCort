@@ -4,16 +4,19 @@ from __future__ import annotations
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QMenu, QWidget
 
-from .models import IN, OUT, Pin, format_time, pair_pins
+from .models import FILL, FIT, IN, MODE_NAMES, Pin, format_time, pair_pins
 
 C_BG = QColor("#16181d")
 C_TRACK = QColor("#20232a")
 C_RULER_TEXT = QColor("#8a8f99")
 C_TICK = QColor("#3a3f4a")
-C_SEGMENT = QColor(59, 130, 246, 70)
-C_SEGMENT_EDGE = QColor(59, 130, 246, 160)
+# Cor de cada formato: (preenchimento, borda, texto)
+C_MODE = {
+    FIT: (QColor(59, 130, 246, 70), QColor(59, 130, 246, 170), QColor("#dbe7ff")),
+    FILL: (QColor(245, 158, 11, 70), QColor(245, 158, 11, 180), QColor("#ffedd5")),
+}
 C_IN = QColor("#22c55e")
 C_OUT = QColor("#ef4444")
 C_PLAYHEAD = QColor("#f5f5f5")
@@ -46,6 +49,7 @@ class Timeline(QWidget):
         self.peaks: np.ndarray | None = None
         self.peaks_rate = 100.0
         self._wave_cache: tuple | None = None
+        self.default_mode = FIT              # formato dos novos cortes
         self.setMinimumHeight(110)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
@@ -89,7 +93,7 @@ class Timeline(QWidget):
                 self.selected = p
                 self.update()
                 return
-        pin = Pin(t, kind)
+        pin = Pin(t, kind, self.default_mode)
         self.pins.append(pin)
         self._added.append(pin)
         self.selected = pin
@@ -119,6 +123,18 @@ class Timeline(QWidget):
 
     def segments(self):
         return pair_pins(self.pins)[0]
+
+    def segment_at(self, t: float) -> tuple[Pin, Pin] | None:
+        for a, b in self.segments():
+            if a.time <= t <= b.time:
+                return a, b
+        return None
+
+    def toggle_mode(self, segment: tuple[Pin, Pin]) -> None:
+        a, _b = segment
+        a.mode = FILL if a.mode == FIT else FIT
+        self.update()
+        self.pinsChanged.emit()
 
     # ----------------------------------------------------------- geometria
     def _track_rect(self) -> QRectF:
@@ -232,14 +248,18 @@ class Timeline(QWidget):
         font.setBold(True)
         p.setFont(font)
         for n, (a, b) in enumerate(segments, 1):
+            fill, edge, text = C_MODE.get(a.mode, C_MODE[FIT])
             r = QRectF(QPointF(self._x(a.time), track.top() + 14),
                        QPointF(self._x(b.time), track.bottom() - 4))
-            p.setPen(QPen(C_SEGMENT_EDGE, 1))
-            p.setBrush(C_SEGMENT)
+            p.setPen(QPen(edge, 1))
+            p.setBrush(fill)
             p.drawRoundedRect(r, 3, 3)
+            label = f"{n}  {MODE_NAMES[a.mode]}"
+            if r.width() < p.fontMetrics().horizontalAdvance(label) + 14:
+                label = str(n)
             if r.width() > 22:
-                p.setPen(QColor("#dbe7ff"))
-                p.drawText(r.adjusted(7, 4, 0, 0), Qt.AlignmentFlag.AlignLeft, str(n))
+                p.setPen(text)
+                p.drawText(r.adjusted(7, 4, 0, 0), Qt.AlignmentFlag.AlignLeft, label)
 
     def _paint_pins(self, p: QPainter, track: QRectF) -> None:
         _, orphans = pair_pins(self.pins)
@@ -287,9 +307,7 @@ class Timeline(QWidget):
             return
         pin = self._pin_at(x)
         if e.button() == Qt.MouseButton.RightButton:
-            if pin is not None:
-                self.selected = pin
-                self.remove_selected()
+            self._context_menu(e, pin)
             return
         if e.button() != Qt.MouseButton.LeftButton:
             return
@@ -302,6 +320,21 @@ class Timeline(QWidget):
             self._drag = "seek"
             self.seekRequested.emit(self._t(x))
         self.update()
+
+    def _context_menu(self, e, pin: Pin | None) -> None:
+        segment = self.segment_at(pin.time if pin is not None else self._t(e.position().x()))
+        if segment is None and pin is None:
+            return
+        if pin is not None:
+            self.selected = pin
+            self.update()
+        menu = QMenu(self)
+        if segment is not None:
+            other = FILL if segment[0].mode == FIT else FIT
+            menu.addAction(f"Trocar para {MODE_NAMES[other]}", lambda: self.toggle_mode(segment))
+        if pin is not None:
+            menu.addAction("Remover pin", lambda: self._remove(pin))
+        menu.exec(e.globalPosition().toPoint())
 
     def mouseMoveEvent(self, e) -> None:
         x = e.position().x()

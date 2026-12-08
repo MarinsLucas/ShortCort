@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QUrl
@@ -136,8 +137,10 @@ class MainWindow(QMainWindow):
 
         row1 = QHBoxLayout()
         row1.setSpacing(8)
-        self.btn_fit = _button("Encaixar", "segLeft", "Vídeo inteiro, menor, sem cortes")
-        self.btn_fill = _button("Preencher", "segRight", "Zoom no centro ocupando a tela toda")
+        self.btn_fit = _button("Encaixar", "segLeft", "Novos cortes: vídeo inteiro, menor, sem cortes.\n"
+                               "Para trocar um corte existente: botão direito nele na timeline.")
+        self.btn_fill = _button("Preencher", "segRight", "Novos cortes: zoom no centro ocupando a tela toda.\n"
+                                "Para trocar um corte existente: botão direito nele na timeline.")
         self.mode_group = QButtonGroup(self)
         for b in (self.btn_fit, self.btn_fill):
             b.setCheckable(True)
@@ -148,6 +151,7 @@ class MainWindow(QMainWindow):
         seg.addWidget(self.btn_fill)
 
         self.cmb_bg = QComboBox()
+        self.cmb_bg.setToolTip("Fundo dos cortes no formato Encaixar")
         self.cmb_bg.addItem("Desfocado", BLUR)
         self.cmb_bg.addItem("Preto", BLACK)
         self.cmb_res = QComboBox()
@@ -157,7 +161,7 @@ class MainWindow(QMainWindow):
             c.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         self.lbl_bg = _label("Fundo")
-        row1.addWidget(_label("Formato"))
+        row1.addWidget(_label("Novos cortes"))
         row1.addLayout(seg)
         row1.addSpacing(16)
         row1.addWidget(self.lbl_bg)
@@ -253,6 +257,7 @@ class MainWindow(QMainWindow):
         self.player.errorOccurred.connect(self._on_player_error)
         self.timeline.seekRequested.connect(self.seek)
         self.timeline.pinsChanged.connect(self._update_state)
+        self.timeline.pinsChanged.connect(self._update_preview_mode)
         self.timeline.viewChanged.connect(self._sync_scrollbar)
         self.scroll.valueChanged.connect(lambda v: self.timeline.set_view_start(v / 1000))
         self.waveform.ready.connect(self.timeline.set_waveform)
@@ -353,6 +358,7 @@ class MainWindow(QMainWindow):
         self.player.setPosition(int(t * 1000))
         self.timeline.set_position(t, follow=False)
         self._update_time_label(t)
+        self._update_preview_mode()
 
     def step(self, seconds: float) -> None:
         self.seek(self.timeline.position + seconds)
@@ -367,6 +373,7 @@ class MainWindow(QMainWindow):
         t = ms / 1000
         self.timeline.set_position(t)
         self._update_time_label(t)
+        self._update_preview_mode()
 
     def _update_time_label(self, t: float) -> None:
         total = self.info.duration if self.info else 0.0
@@ -431,11 +438,21 @@ class MainWindow(QMainWindow):
 
     def _on_output_changed(self) -> None:
         st = self.render_settings()
-        fit = st.mode == FIT
-        self.cmb_bg.setEnabled(fit and not self.busy)
-        self.lbl_bg.setEnabled(fit)
+        self.timeline.default_mode = st.mode
+        self.cmb_bg.setEnabled(not self.busy)
         self.btn_style.setEnabled(self.chk_subs.isChecked() and not self.busy)
-        self.video.set_mode(st.mode, st.width, st.height)
+        self._preview_key = None
+        self._update_preview_mode()
+
+    def _update_preview_mode(self) -> None:
+        """Máscara do preview: formato do corte sob o cursor, senão o dos novos cortes."""
+        st = self.render_settings()
+        seg = self.timeline.segment_at(self.timeline.position)
+        mode = seg[0].mode if seg else st.mode
+        key = (mode, st.width, st.height)
+        if key != getattr(self, "_preview_key", None):
+            self._preview_key = key
+            self.video.set_mode(mode, st.width, st.height)
 
     def _choose_dir(self) -> None:
         start = self.ed_dir.text() or str(Path.home())
@@ -492,23 +509,24 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Erro ao criar pasta", str(exc))
             return
 
-        st = self.render_settings()
+        base_st = self.render_settings()
         spans = [(a.time, b.time) for a, b in segments]
+        settings = [replace(base_st, mode=a.mode) for a, _b in segments]  # formato de cada corte
         self._out_dir = out_dir
         self._save_settings()
         self.player.pause()
         if self.chk_subs.isChecked():
-            self._pending = (spans, outputs, st, replace_style(self.sub_style))
+            self._pending = (spans, outputs, settings, replace_style(self.sub_style))
             self.transcriber.start(self.info.path, spans, self.sub_style.model, self.sub_style.language)
             self.lbl_status.setText("Preparando transcrição…")
         else:
-            self._start_render(spans, outputs, st)
+            self._start_render(spans, outputs, settings)
         self._set_busy(True)
 
-    def _start_render(self, spans, outputs, st: RenderSettings, ass_files=None) -> None:
+    def _start_render(self, spans, outputs, settings: list[RenderSettings], ass_files=None) -> None:
         ass_files = ass_files or [None] * len(spans)
         jobs = [Job(build_command(self.info.path, st, a, b, out, ass), b - a, out)
-                for (a, b), out, ass in zip(spans, outputs, ass_files)]
+                for (a, b), out, st, ass in zip(spans, outputs, settings, ass_files)]
         self.renderer.start(jobs)
 
     def _on_transcribed(self, ok: bool, message: str, results: dict) -> None:
@@ -518,17 +536,17 @@ class MainWindow(QMainWindow):
             if message and message != "Transcrição cancelada.":
                 QMessageBox.warning(self, "Erro na transcrição", message)
             return
-        spans, outputs, st, style = pending
+        spans, outputs, settings, style = pending
         self._tmp_dir = Path(tempfile.mkdtemp(prefix="cortes_"))
         ass_files = []
-        for i, ((a, b), out) in enumerate(zip(spans, outputs)):
+        for i, ((a, b), st) in enumerate(zip(spans, settings)):
             words = results.get(i, [])
             duration = b - a
             ass = self._tmp_dir / f"{i + 1:02d}.ass"
             events = build_events(words, style, duration)
             ass.write_text(build_ass(events, style, st.width, st.height), encoding="utf-8")
             ass_files.append(ass)
-        self._start_render(spans, outputs, st, ass_files)
+        self._start_render(spans, outputs, settings, ass_files)
         self._update_state()
 
     def _set_busy(self, busy: bool) -> None:

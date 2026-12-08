@@ -3,8 +3,9 @@
 Programa para Linux que corta trechos de um vídeo horizontal e os transforma em
 vídeos verticais (shorts/reels), com legendas automáticas opcionais.
 
-Marque pins de início e fim na timeline, escolha o enquadramento (encaixar ou
-preencher) e renderize todos os cortes de uma vez. Detalhes em
+Marque pins de início e fim na timeline, escolha o enquadramento de cada corte
+(encaixar ou preencher; botão direito no corte para trocar) e renderize todos os
+cortes de uma vez. Detalhes em
 [PROJETO.md](PROJETO.md).
 
 ## Requisitos

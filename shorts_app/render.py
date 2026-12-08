@@ -8,8 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, Signal
 
-FIT = "fit"     # encaixar: vídeo inteiro, menor
-FILL = "fill"   # preencher: zoom no centro
+from .models import FILL, FIT  # noqa: F401  (reexportados)
 BLACK = "black"
 BLUR = "blur"
 
