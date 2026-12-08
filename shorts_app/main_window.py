@@ -14,10 +14,11 @@ from PySide6.QtWidgets import (
     QMainWindow, QMessageBox, QProgressBar, QPushButton, QScrollBar, QVBoxLayout, QWidget,
 )
 
-from .models import IN, OUT, format_time, pair_pins
+from .models import IN, OUT, Pin, Transcript, format_time, pair_pins
 from .render import (BLACK, BLUR, FILL, FIT, Job, Renderer, RenderSettings,
                      VideoInfo, build_command, probe)
 from .subtitle_dialog import SubtitleDialog
+from .subtitle_editor import SubtitleEditor
 from .subtitles import SubtitleStyle, build_ass, build_events
 from .timeline import Timeline
 from .transcriber import Transcriber
@@ -65,7 +66,9 @@ class MainWindow(QMainWindow):
         self.transcriber = Transcriber(self)
         self.sub_style = SubtitleStyle()
         self._tmp_dir: Path | None = None
-        self._pending: tuple | None = None
+        self._pending: tuple | None = None          # renderização aguardando a transcrição
+        self._edit_target: tuple[Pin, Pin] | None = None  # transcrição pedida pelo editor
+        self._editor: SubtitleEditor | None = None
 
         self._build_ui()
         self._build_shortcuts()
@@ -258,6 +261,8 @@ class MainWindow(QMainWindow):
         self.timeline.seekRequested.connect(self.seek)
         self.timeline.pinsChanged.connect(self._update_state)
         self.timeline.pinsChanged.connect(self._update_preview_mode)
+        self.timeline.pinsChanged.connect(self._check_editor_segment)
+        self.timeline.editSubtitlesRequested.connect(self._edit_subtitles)
         self.timeline.viewChanged.connect(self._sync_scrollbar)
         self.scroll.valueChanged.connect(lambda v: self.timeline.set_view_start(v / 1000))
         self.waveform.ready.connect(self.timeline.set_waveform)
@@ -428,6 +433,84 @@ class MainWindow(QMainWindow):
             self.sub_style = dlg.style()
             self._save_settings()
 
+    # ------------------------------------------------------ editor de legenda
+    def _edit_subtitles(self, a: Pin, b: Pin) -> None:
+        if self.info is None:
+            return
+        if self._editor is not None:
+            if self._editor.pin_in is a:
+                self._editor.raise_()
+                self._editor.activateWindow()
+                return
+            self._editor.close()
+            if self._editor is not None:   # usuário cancelou o fechamento
+                return
+        number = next((n for n, seg in enumerate(self.timeline.segments(), 1) if seg[0] is a), 0)
+        editor = SubtitleEditor(a, b, number, self)
+        editor.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        editor.seekRequested.connect(self.seek)
+        editor.playToggled.connect(self.toggle_play)
+        editor.retranscribeRequested.connect(lambda: self._transcribe_for_editor(force=True))
+        editor.saved.connect(self._on_subtitles_saved)
+        editor.finished.connect(self._on_editor_closed)
+        self._editor = editor
+        editor.show()
+        self.seek(a.time)
+        if not (a.transcript and a.transcript.covers(a.time, b.time)):
+            if a.transcript and a.transcript.edited:
+                answer = QMessageBox.question(
+                    editor, "Trecho alterado",
+                    "O corte mudou de tamanho depois da edição da legenda.\n"
+                    "Transcrever de novo (descarta as edições)?")
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+            self._transcribe_for_editor()
+
+    def _transcribe_for_editor(self, force: bool = False) -> None:
+        editor = self._editor
+        if editor is None:
+            return
+        if self.busy:
+            editor.set_busy(False, "Aguarde a renderização/transcrição atual terminar.")
+            return
+        self._edit_target = (editor.pin_in, editor.pin_out)
+        editor.set_busy(True, "Transcrevendo este trecho…")
+        self.transcriber.start(self.info.path, [(editor.start, editor.end)],
+                               self.sub_style.model, self.sub_style.language)
+        self._set_busy(True)
+
+    def _on_transcribed_for_editor(self, ok: bool, message: str, results: dict) -> None:
+        a, b = self._edit_target
+        self._edit_target = None
+        self._set_busy(False)
+        if ok:
+            a.transcript = Transcript(a.time, b.time,
+                                      [(s + a.time, e + a.time, t) for s, e, t in results.get(0, [])])
+        if self._editor is not None and self._editor.pin_in is a:
+            self._editor.set_busy(False)
+            if ok:
+                self._editor.load()
+            else:
+                self._editor.lbl_info.setText("A transcrição falhou.")
+        if not ok and message and message != "Transcrição cancelada.":
+            QMessageBox.warning(self, "Erro na transcrição", message)
+
+    def _on_subtitles_saved(self) -> None:
+        if not self.chk_subs.isChecked():
+            self.chk_subs.setChecked(True)   # editou a legenda: quer que ela saia no vídeo
+        self.timeline.update()
+
+    def _on_editor_closed(self, _result: int) -> None:
+        self._editor = None
+        self.video.set_caption("")
+
+    def _check_editor_segment(self) -> None:
+        """Fecha o editor se o corte dele deixou de existir."""
+        ed = self._editor
+        if ed is not None and not any(a is ed.pin_in and b is ed.pin_out
+                                      for a, b in self.timeline.segments()):
+            ed.close()
+
     def render_settings(self) -> RenderSettings:
         w, h = self.cmb_res.currentData()
         return RenderSettings(
@@ -446,6 +529,10 @@ class MainWindow(QMainWindow):
 
     def _update_preview_mode(self) -> None:
         """Máscara do preview: formato do corte sob o cursor, senão o dos novos cortes."""
+        if self._editor is not None:
+            t = self.timeline.position
+            self._editor.highlight(t)
+            self.video.set_caption(self._editor.text_at(t))
         st = self.render_settings()
         seg = self.timeline.segment_at(self.timeline.position)
         mode = seg[0].mode if seg else st.mode
@@ -516,9 +603,18 @@ class MainWindow(QMainWindow):
         self._save_settings()
         self.player.pause()
         if self.chk_subs.isChecked():
-            self._pending = (spans, outputs, settings, replace_style(self.sub_style))
-            self.transcriber.start(self.info.path, spans, self.sub_style.model, self.sub_style.language)
-            self.lbl_status.setText("Preparando transcrição…")
+            # Só transcreve os cortes que ainda não têm legenda (ou cujo trecho cresceu).
+            need = [i for i, (a, b) in enumerate(segments)
+                    if not (a.transcript and a.transcript.covers(a.time, b.time))]
+            self._pending = (segments, spans, outputs, settings, replace_style(self.sub_style), need)
+            if need:
+                self.transcriber.start(self.info.path, [spans[i] for i in need],
+                                       self.sub_style.model, self.sub_style.language)
+                self.lbl_status.setText("Preparando transcrição…")
+            else:
+                self._set_busy(True)
+                self._on_transcribed(True, "", {})
+                return
         else:
             self._start_render(spans, outputs, settings)
         self._set_busy(True)
@@ -530,17 +626,25 @@ class MainWindow(QMainWindow):
         self.renderer.start(jobs)
 
     def _on_transcribed(self, ok: bool, message: str, results: dict) -> None:
+        if self._edit_target is not None:
+            self._on_transcribed_for_editor(ok, message, results)
+            return
         pending, self._pending = self._pending, None
         if not ok or pending is None:
             self._set_busy(False)
             if message and message != "Transcrição cancelada.":
                 QMessageBox.warning(self, "Erro na transcrição", message)
             return
-        spans, outputs, settings, style = pending
+        segments, spans, outputs, settings, style, need = pending
+        for k, i in enumerate(need):   # guarda no corte para reaproveitar/editar depois
+            a = segments[i][0]
+            start, end = spans[i]
+            a.transcript = Transcript(start, end, [(s + start, e + start, t) for s, e, t in results.get(k, [])])
         self._tmp_dir = Path(tempfile.mkdtemp(prefix="cortes_"))
         ass_files = []
         for i, ((a, b), st) in enumerate(zip(spans, settings)):
-            words = results.get(i, [])
+            tr = segments[i][0].transcript
+            words = tr.words_for(a, b) if tr else []
             duration = b - a
             ass = self._tmp_dir / f"{i + 1:02d}.ass"
             events = build_events(words, style, duration)

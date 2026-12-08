@@ -9,7 +9,7 @@ PHRASE = "phrase"     # frase simples
 
 BASE_H = 1920  # tamanhos do estilo são definidos para um vídeo de 1920 px de altura
 
-Word = tuple[float, float, str]  # início, fim (s), texto
+from .models import Word
 
 
 @dataclass
@@ -79,6 +79,28 @@ def chunk_words(words: list[Word], per_line: int, max_gap: float = 0.7) -> list[
     if cur:
         chunks.append(cur)
     return chunks
+
+
+def retime(words: list[Word], text: str, start: float, end: float) -> list[Word]:
+    """Palavras para um texto editado dentro do intervalo [start, end].
+
+    Com o mesmo número de palavras, mantém os tempos originais; senão distribui o
+    intervalo proporcionalmente ao tamanho de cada palavra.
+    """
+    tokens = text.split()
+    if not tokens:
+        return []
+    if len(tokens) == len(words):
+        return [(s, e, t) for (s, e, _old), t in zip(words, tokens)]
+    span = max(end - start, 0.05 * len(tokens))
+    weights = [len(t) + 1 for t in tokens]
+    total = sum(weights)
+    out, t0 = [], start
+    for tok, wgt in zip(tokens, weights):
+        t1 = t0 + span * wgt / total
+        out.append((round(t0, 3), round(t1, 3), tok))
+        t0 = t1
+    return out
 
 
 def _normalize(words: list[Word], duration: float | None) -> list[Word]:

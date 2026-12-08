@@ -53,6 +53,23 @@ vez para uma pasta.
 A transcrição roda em um processo separado (`transcribe_worker.py`), para a
 janela não travar e para isolar o uso da GPU.
 
+### Editar o texto (botão direito no corte → "Editar legenda…")
+
+- Abre uma janela **não modal**: o player, a timeline e os atalhos continuam
+  funcionando enquanto ela está aberta.
+- Se o corte ainda não foi transcrito, a IA transcreve só aquele trecho na hora.
+- O texto aparece em linhas (uma por frase) com o tempo de cada uma. Clicar numa
+  linha leva o vídeo até ela; a linha que está tocando fica destacada, e o texto
+  dela aparece sobre o preview.
+- Ao editar uma linha, ela mantém o início e o fim originais: com o mesmo
+  número de palavras, os tempos de cada palavra são mantidos; senão, as palavras
+  são distribuídas no intervalo pelo tamanho de cada uma.
+- Também dá para adicionar uma linha na posição atual do vídeo (para falas que
+  a IA perdeu), remover linhas e transcrever de novo.
+- A transcrição (editada ou não) fica guardada no pin de início do corte e é
+  reaproveitada na renderização. Se o corte for encurtado, ela continua valendo;
+  se for aumentado, o trecho é transcrito de novo (perdendo as edições).
+
 ### Estilo (janela "Estilo…")
 
 Com **prévia real**, renderizada pelo próprio ffmpeg/libass sobre o quadro atual
@@ -110,8 +127,8 @@ altura e escalam com a resolução escolhida.
 
 - Clique ou arraste no fundo: move o cursor de reprodução.
 - Arrastar um pin: muda o tempo dele (o preview acompanha).
-- Botão direito num corte: menu com *Trocar para Preencher/Encaixar* (e
-  *Remover pin*, se o clique for em cima de um pin).
+- Botão direito num corte: menu com *Trocar para Preencher/Encaixar*,
+  *Editar legenda…* e *Remover pin* (se o clique for em cima de um pin).
 - Roda do mouse: zoom em volta do ponteiro. `Shift` + roda: desloca.
 - Barra de rolagem abaixo da timeline (ou arrastar com o botão do meio): desloca
   a timeline quando há zoom.
@@ -159,6 +176,7 @@ shorts/
     ├── waveform.py     extração da forma de onda do áudio (ffmpeg + numpy)
     ├── subtitles.py    estilo das legendas, blocos de palavras, geração do .ass
     ├── subtitle_dialog.py  janela de estilo com prévia real
+    ├── subtitle_editor.py  janela de edição do texto da legenda de um corte
     ├── transcriber.py  roda o worker de transcrição e repassa o progresso
     ├── transcribe_worker.py  processo separado com o faster-whisper
     ├── models.py       pins, pareamento, formatação de tempo
@@ -182,5 +200,4 @@ pip --python .venv/bin/python install -r requirements.txt
 - Preview do resultado vertical antes de renderizar.
 - Escolha de qualidade (CRF/preset) e de outras resoluções.
 - Desfazer (`Ctrl+Z`) para operações nos pins.
-- Revisar/editar o texto das legendas antes de renderizar.
 - Mais estilos de legenda: caixa de fundo atrás da palavra, animação de entrada.

@@ -20,6 +20,7 @@ class VideoView(QGraphicsView):
         self.mode = FIT
         self.aspect = 9 / 16
         self._video_rect = QRectF()
+        self.caption = ""   # legenda exibida sobre o preview (editor de legenda aberto)
 
         self.setBackgroundBrush(QColor("#0d0e11"))
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -34,6 +35,11 @@ class VideoView(QGraphicsView):
         self.mode = mode
         self.aspect = out_w / out_h
         self.viewport().update()
+
+    def set_caption(self, text: str) -> None:
+        if text != self.caption:
+            self.caption = text
+            self.viewport().update()
 
     def _fit(self) -> None:
         size = self.video_item.nativeSize()
@@ -70,4 +76,23 @@ class VideoView(QGraphicsView):
             p.fillRect(QRectF(left + crop_w, r.top(), r.right() - left - crop_w, r.height()), shade)
             p.setPen(QPen(QColor(255, 255, 255, 150), 1))
             p.drawRect(QRectF(left, r.top(), crop_w, r.height() - 1))
+        if self.has_video and self.caption and not self._video_rect.isEmpty():
+            self._draw_caption(p)
         p.restore()
+
+    def _draw_caption(self, p: QPainter) -> None:
+        r = QRectF(self.mapFromScene(self._video_rect).boundingRect())
+        font = p.font()
+        font.setPixelSize(max(12, int(r.height() * 0.045)))
+        font.setBold(True)
+        p.setFont(font)
+        flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
+        area = QRectF(r.left() + r.width() * 0.1, r.top(), r.width() * 0.8, r.height())
+        text_rect = p.fontMetrics().boundingRect(area.toRect(), int(flags), self.caption)
+        box = QRectF(text_rect).adjusted(-10, -5, 10, 5)
+        box.moveBottom(r.bottom() - r.height() * 0.06)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(0, 0, 0, 170))
+        p.drawRoundedRect(box, 6, 6)
+        p.setPen(QColor("white"))
+        p.drawText(box, flags, self.caption)

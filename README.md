@@ -5,7 +5,8 @@ vídeos verticais (shorts/reels), com legendas automáticas opcionais.
 
 Marque pins de início e fim na timeline, escolha o enquadramento de cada corte
 (encaixar ou preencher; botão direito no corte para trocar) e renderize todos os
-cortes de uma vez. Detalhes em
+cortes de uma vez. As legendas automáticas podem ser revisadas e editadas por
+corte (botão direito → *Editar legenda…*). Detalhes em
 [PROJETO.md](PROJETO.md).
 
 ## Requisitos

@@ -32,6 +32,7 @@ class Timeline(QWidget):
     seekRequested = Signal(float)
     pinsChanged = Signal()
     viewChanged = Signal()
+    editSubtitlesRequested = Signal(object, object)  # pin de início, pin de fim
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -332,6 +333,7 @@ class Timeline(QWidget):
         if segment is not None:
             other = FILL if segment[0].mode == FIT else FIT
             menu.addAction(f"Trocar para {MODE_NAMES[other]}", lambda: self.toggle_mode(segment))
+            menu.addAction("Editar legenda…", lambda: self.editSubtitlesRequested.emit(*segment))
         if pin is not None:
             menu.addAction("Remover pin", lambda: self._remove(pin))
         menu.exec(e.globalPosition().toPoint())
