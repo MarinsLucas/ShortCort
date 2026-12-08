@@ -1,4 +1,4 @@
-"""Estilo das legendas e geração dos arquivos .ass (queimado no vídeo) e .srt."""
+"""Estilo das legendas e geração do arquivo .ass queimado no vídeo."""
 from __future__ import annotations
 
 import json
@@ -56,14 +56,6 @@ def _ass_time(t: float) -> str:
     m, cs = divmod(cs, 6000)
     s, cs = divmod(cs, 100)
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
-
-
-def _srt_time(t: float) -> str:
-    ms = int(round(max(0.0, t) * 1000))
-    h, ms = divmod(ms, 3600000)
-    m, ms = divmod(ms, 60000)
-    s, ms = divmod(ms, 1000)
-    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
 def _clean(text: str, style: SubtitleStyle) -> str:
@@ -168,14 +160,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for s, e, t, hi in events
     ]
     return header + "\n".join(lines) + "\n"
-
-
-def build_srt(words: list[Word], style: SubtitleStyle, duration: float | None = None) -> str:
-    plain = SubtitleStyle(**{**asdict(style), "mode": PHRASE, "uppercase": False})
-    out = []
-    for n, (s, e, texts, _hi) in enumerate(build_events(words, plain, duration), 1):
-        out.append(f"{n}\n{_srt_time(s)} --> {_srt_time(e)}\n{' '.join(texts)}\n")
-    return "\n".join(out)
 
 
 SAMPLE_WORDS: list[Word] = [

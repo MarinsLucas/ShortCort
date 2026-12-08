@@ -24,8 +24,7 @@ vez para uma pasta.
 5. Opcional: ligar **Legendas automáticas** e ajustar o estilo em **Estilo…**.
 6. Escolher **onde salvar** e o **nome da pasta**.
 7. **Renderizar**: cada par início → fim vira um arquivo
-   `<nome-da-pasta>/<nome-da-pasta>_01.mp4`, `_02.mp4`, … (com legendas, também
-   um `_01.srt` com o texto ao lado de cada vídeo).
+   `<nome-da-pasta>/<nome-da-pasta>_01.mp4`, `_02.mp4`, …
 
 ## Regras dos pins
 
@@ -150,7 +149,7 @@ shorts/
     ├── video_view.py   preview do vídeo + máscara do modo Preencher
     ├── timeline.py     widget da timeline (régua, onda, pins, trechos, zoom)
     ├── waveform.py     extração da forma de onda do áudio (ffmpeg + numpy)
-    ├── subtitles.py    estilo das legendas, blocos de palavras, geração .ass/.srt
+    ├── subtitles.py    estilo das legendas, blocos de palavras, geração do .ass
     ├── subtitle_dialog.py  janela de estilo com prévia real
     ├── transcriber.py  roda o worker de transcrição e repassa o progresso
     ├── transcribe_worker.py  processo separado com o faster-whisper

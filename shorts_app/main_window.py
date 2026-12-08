@@ -17,7 +17,7 @@ from .models import IN, OUT, format_time, pair_pins
 from .render import (BLACK, BLUR, FILL, FIT, Job, Renderer, RenderSettings,
                      VideoInfo, build_command, probe)
 from .subtitle_dialog import SubtitleDialog
-from .subtitles import SubtitleStyle, build_ass, build_events, build_srt
+from .subtitles import SubtitleStyle, build_ass, build_events
 from .timeline import Timeline
 from .transcriber import Transcriber
 from .video_view import VideoView
@@ -528,7 +528,6 @@ class MainWindow(QMainWindow):
             events = build_events(words, style, duration)
             ass.write_text(build_ass(events, style, st.width, st.height), encoding="utf-8")
             ass_files.append(ass)
-            out.with_suffix(".srt").write_text(build_srt(words, style, duration), encoding="utf-8")
         self._start_render(spans, outputs, st, ass_files)
         self._update_state()
 
