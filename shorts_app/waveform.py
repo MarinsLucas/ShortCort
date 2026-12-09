@@ -6,6 +6,8 @@ from pathlib import Path
 import numpy as np
 from PySide6.QtCore import QObject, QProcess, Signal
 
+from .sysdeps import FFMPEG
+
 SAMPLE_RATE = 4000      # Hz do áudio decodificado (mono)
 PEAKS_PER_SEC = 100     # resolução da forma de onda guardada
 
@@ -25,7 +27,7 @@ class WaveformLoader(QObject):
         proc.readyReadStandardOutput.connect(lambda: self._buf.extend(bytes(proc.readAllStandardOutput())))
         proc.finished.connect(lambda code, status: self._on_finished(proc, code, status))
         self._proc = proc
-        proc.start("ffmpeg", ["-v", "error", "-nostdin", "-i", str(path), "-map", "0:a:0", "-vn",
+        proc.start(FFMPEG, ["-v", "error", "-nostdin", "-i", str(path), "-map", "0:a:0", "-vn",
                               "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "s16le", "-"])
 
     def cancel(self) -> None:

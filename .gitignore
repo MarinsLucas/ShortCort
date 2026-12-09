@@ -11,3 +11,8 @@ __pycache__/
 .idea/
 *.swp
 .DS_Store
+
+# Empacotamento (PyInstaller) e ffmpeg baixado para o build do Windows
+build/
+dist/
+bin/

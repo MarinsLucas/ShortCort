@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QProcess, Signal
 
 from .models import FILL, FIT  # noqa: F401  (reexportados)
+from .sysdeps import FFMPEG, FFPROBE, FONTS_DIR, NO_WINDOW, filter_path
 BLACK = "black"
 BLUR = "blur"
 
@@ -24,9 +25,9 @@ class VideoInfo:
 
 def probe(path: Path) -> VideoInfo:
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-print_format", "json",
+        [FFPROBE, "-v", "error", "-print_format", "json",
          "-show_streams", "-show_format", str(path)],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, **NO_WINDOW,
     ).stdout
     data = json.loads(out)
     video = next((s for s in data.get("streams", []) if s.get("codec_type") == "video"), None)
@@ -67,14 +68,16 @@ def _filter_path(path: Path) -> str:
     O ffmpeg interpreta escapes em dois níveis: primeiro o grafo
     (separadores de filtros), depois as opções do filtro.
     """
-    return _escape(_escape(str(path), "\\':"), "\\'[],;")
+    return _escape(_escape(filter_path(path), "\\':"), "\\'[],;")
 
 
 def build_filter(s: RenderSettings, ass: Path | None = None) -> str:
     """filter_complex que gera o rótulo [v]; com `ass`, queima a legenda."""
     base = _build_frame_filter(s)
     if ass is not None:
-        base = base[: -len("[v]")] + f",ass=filename={_filter_path(ass)}[v]"
+        # fontsdir: fontes que acompanham o programa (Roboto), também no Windows.
+        base = (base[: -len("[v]")]
+                + f",ass=filename={_filter_path(ass)}:fontsdir={_filter_path(FONTS_DIR)}[v]")
     return base
 
 
@@ -98,7 +101,7 @@ def _build_frame_filter(s: RenderSettings) -> str:
 def build_command(src: Path, s: RenderSettings, start: float, end: float, out: Path,
                   ass: Path | None = None) -> list[str]:
     return [
-        "ffmpeg", "-hide_banner", "-y", "-nostats", "-progress", "pipe:1",
+        FFMPEG, "-hide_banner", "-y", "-nostats", "-progress", "pipe:1",
         "-ss", f"{start:.3f}", "-i", str(src), "-t", f"{end - start:.3f}",
         "-filter_complex", build_filter(s, ass),
         "-map", "[v]", "-map", "0:a?",

@@ -2,28 +2,13 @@
 from __future__ import annotations
 
 import json
-import os
-import sys
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 
+from .sysdeps import FROZEN, IS_LINUX, nvidia_lib_dirs, worker_command
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-
-def _nvidia_lib_dirs() -> list[str]:
-    """Bibliotecas CUDA instaladas via pip (nvidia-cublas-cu12, nvidia-cudnn-cu12)."""
-    try:
-        import nvidia  # pacote namespace
-    except ImportError:
-        return []
-    dirs = []
-    for base in nvidia.__path__:
-        for name in sorted(os.listdir(base)):
-            lib = os.path.join(base, name, "lib")
-            if os.path.isdir(lib):
-                dirs.append(lib)
-    return dirs
 
 
 class Transcriber(QObject):
@@ -51,20 +36,23 @@ class Transcriber(QObject):
         self._cancelled = self._ended = False
         proc = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
-        libs = _nvidia_lib_dirs()
-        if libs:
+        libs = nvidia_lib_dirs()
+        if IS_LINUX and libs:
             current = env.value("LD_LIBRARY_PATH", "")
             env.insert("LD_LIBRARY_PATH", ":".join(libs + ([current] if current else [])))
         env.insert("PYTHONUNBUFFERED", "1")
         env.insert("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+        env.insert("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
         proc.setProcessEnvironment(env)
-        proc.setWorkingDirectory(str(PROJECT_ROOT))
+        if not FROZEN:
+            proc.setWorkingDirectory(str(PROJECT_ROOT))
         proc.readyReadStandardOutput.connect(self._on_stdout)
         proc.readyReadStandardError.connect(self._on_stderr)
         proc.finished.connect(self._on_finished)
         proc.errorOccurred.connect(self._on_error)
         self._proc = proc
-        proc.start(sys.executable, ["-m", "shorts_app.transcribe_worker"])
+        cmd = worker_command()
+        proc.start(cmd[0], cmd[1:])
         job = {"path": str(path), "segments": [list(s) for s in segments],
                "model": model, "language": language or None}
         proc.write(json.dumps(job).encode())

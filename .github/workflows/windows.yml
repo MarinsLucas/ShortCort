@@ -1,0 +1,74 @@
+# Gera o pacote do Windows (somente CPU) e testa o executável gerado.
+# O resultado fica em "Artifacts" na página da execução (CortesVerticais-windows.zip).
+name: Build Windows
+
+on:
+  push:
+    branches: [windows]
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Baixar ffmpeg (build GPL estático, versão estável mais recente)
+        shell: pwsh
+        run: |
+          $headers = @{ "User-Agent" = "build"; "Authorization" = "Bearer ${{ github.token }}" }
+          $rel = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/tags/latest"
+          $asset = $rel.assets |
+            Where-Object { $_.name -match '^ffmpeg-n(\d+)\.(\d+)-latest-win64-gpl-[\d.]+\.zip$' } |
+            Sort-Object { [int]($_.name -replace '^ffmpeg-n(\d+)\.(\d+).*', '$1') * 100 + [int]($_.name -replace '^ffmpeg-n(\d+)\.(\d+).*', '$2') } |
+            Select-Object -Last 1
+          if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -eq 'ffmpeg-master-latest-win64-gpl.zip' } }
+          Write-Host "Usando $($asset.name)"
+          Invoke-WebRequest $asset.browser_download_url -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_tmp
+          New-Item -ItemType Directory -Force bin | Out-Null
+          Get-ChildItem ffmpeg_tmp -Recurse -Include ffmpeg.exe, ffprobe.exe | Copy-Item -Destination bin
+          Get-ChildItem ffmpeg_tmp -Recurse -Filter LICENSE.txt | Select-Object -First 1 | Copy-Item -Destination bin/LICENSE.txt
+          Get-ChildItem bin
+
+      - name: Empacotar (PyInstaller)
+        run: pyinstaller cortes.spec --noconfirm
+
+      - name: Autoteste do executável
+        shell: pwsh
+        run: |
+          $log = Join-Path $PWD "selftest.log"
+          $p = Start-Process -FilePath "dist/CortesVerticais/CortesVerticais.exe" `
+                 -ArgumentList "--self-test", "`"$log`"", "--with-model" -Wait -PassThru
+          Get-Content $log
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+
+      - name: Compactar
+        shell: pwsh
+        run: |
+          Copy-Item README.md dist/CortesVerticais/
+          Compress-Archive -Path dist/CortesVerticais -DestinationPath CortesVerticais-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CortesVerticais-windows
+          path: CortesVerticais-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-log
+          path: selftest.log
+          if-no-files-found: ignore

@@ -166,10 +166,17 @@ Codificação: H.264 (`libx264`, CRF 20, `yuv420p`), áudio AAC 192k,
 ```
 shorts/
 ├── PROJETO.md          este documento
-├── run.sh              inicia o programa
-├── requirements.txt
+├── run.sh / run.bat    inicia o programa a partir do código (Linux / Windows)
+├── requirements.txt    dependências (CUDA só no Linux, via marcadores de sistema)
+├── cortes.py           ponto de entrada do executável (interface, worker, autoteste)
+├── cortes.spec         empacotamento com PyInstaller
+├── THIRD_PARTY_NOTICES.md  licenças de terceiros (ffmpeg, Qt, Roboto…)
+├── .github/workflows/windows.yml  build automático do pacote do Windows
 └── shorts_app/
-    ├── __main__.py     ponto de entrada
+    ├── __main__.py     inicia a interface
+    ├── sysdeps.py      diferenças Linux/Windows e código/empacotado
+    ├── selftest.py     autoteste (usado no build do Windows)
+    ├── assets/         fonte Roboto (incluída para as legendas) e licença
     ├── main_window.py  janela principal, atalhos, ligação entre as partes
     ├── video_view.py   preview do vídeo + máscara do modo Preencher
     ├── timeline.py     widget da timeline (régua, onda, pins, trechos, zoom)
@@ -192,6 +199,26 @@ python3 -m venv --without-pip .venv
 pip --python .venv/bin/python install -r requirements.txt
 ./run.sh
 ```
+
+## Windows
+
+A branch `windows` deixa o programa funcionando também no Windows, **somente
+com CPU** (a GPU continua só no Linux):
+
+- `sysdeps.py` concentra as diferenças: ffmpeg/ffprobe da pasta `bin/` do
+  pacote (senão do PATH), sem janelas de console piscando
+  (`CREATE_NO_WINDOW`), CUDA/`LD_LIBRARY_PATH` só no Linux, e o worker de
+  transcrição como o próprio executável (`--transcribe-worker`) quando
+  empacotado.
+- A fonte Roboto vai junto do programa e é passada ao libass (`fontsdir`), para
+  as legendas saírem iguais em qualquer sistema.
+- Pasta padrão de saída: a pasta de vídeos do sistema (`Vídeos`/`Videos`).
+- `CORTES_FORCE_CPU=1` força a CPU também no Linux (para testes).
+- Empacotamento: PyInstaller (`cortes.spec`) gera uma pasta com
+  `CortesVerticais.exe`, ffmpeg e dependências. O build roda no GitHub
+  Actions (`windows.yml`), que também executa
+  `CortesVerticais.exe --self-test LOG --with-model`: renderiza um vídeo com
+  legenda, abre a janela e transcreve com o modelo `tiny` na CPU.
 
 ## Próximos passos (ideias)
 

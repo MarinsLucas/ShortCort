@@ -21,6 +21,8 @@ import sys
 
 import numpy as np
 
+from .sysdeps import FFMPEG, GPU_SUPPORTED, NO_WINDOW
+
 SR = 16000
 
 
@@ -31,10 +33,10 @@ def emit(**kw) -> None:
 
 def load_audio(path: str, start: float, end: float) -> np.ndarray:
     out = subprocess.run(
-        ["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{start:.3f}", "-i", path,
+        [FFMPEG, "-v", "error", "-nostdin", "-ss", f"{start:.3f}", "-i", path,
          "-t", f"{end - start:.3f}", "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(SR),
          "-f", "f32le", "-"],
-        capture_output=True, check=True,
+        capture_output=True, check=True, **NO_WINDOW,
     ).stdout
     return np.frombuffer(out, dtype=np.float32)
 
@@ -44,7 +46,8 @@ def load_model(name: str):
 
     try:
         import ctranslate2
-        if ctranslate2.get_cuda_device_count() > 0:
+        # GPU (CUDA) só no Linux; no Windows a transcrição roda na CPU.
+        if GPU_SUPPORTED and ctranslate2.get_cuda_device_count() > 0:
             model = WhisperModel(name, device="cuda", compute_type="float16")
             return model, "GPU"
     except Exception as exc:  # CUDA indisponível: cai para CPU
@@ -82,9 +85,13 @@ def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
+def run() -> int:
     try:
-        sys.exit(main())
+        return main()
     except Exception as exc:
         emit(type="error", msg=f"{type(exc).__name__}: {exc}")
-        sys.exit(1)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(run())

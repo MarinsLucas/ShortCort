@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from .render import RenderSettings, build_filter
 from .subtitles import KARAOKE, PHRASE, SubtitleStyle, preview_ass
+from .sysdeps import FFMPEG
 
 LANGUAGES = [("Português", "pt"), ("Inglês", "en"), ("Espanhol", "es"), ("Detectar automaticamente", "")]
 MODELS = [
@@ -231,7 +232,7 @@ class SubtitleDialog(QDialog):
             args = ["-ss", f"{position:.3f}", "-i", str(video)]
         proc = QProcess(self)
         proc.finished.connect(lambda code, _s: self._frame_ready(frame if code == 0 else None))
-        proc.start("ffmpeg", ["-v", "error", "-y", "-nostdin", *args, "-frames:v", "1", str(frame)])
+        proc.start(FFMPEG, ["-v", "error", "-y", "-nostdin", *args, "-frames:v", "1", str(frame)])
 
     def _frame_ready(self, frame: Path | None) -> None:
         self._frame = frame
@@ -254,7 +255,7 @@ class SubtitleDialog(QDialog):
         proc = QProcess(self)
         proc.finished.connect(lambda code, _s: self._preview_ready(out if code == 0 else None))
         self._proc = proc
-        proc.start("ffmpeg", ["-v", "error", "-y", "-nostdin", "-i", str(self._frame),
+        proc.start(FFMPEG, ["-v", "error", "-y", "-nostdin", "-i", str(self._frame),
                               "-filter_complex", build_filter(rs, ass), "-map", "[v]",
                               "-frames:v", "1", str(out)])
 

@@ -6,7 +6,7 @@ import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QUrl
+from PySide6.QtCore import QSettings, QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
@@ -276,7 +276,8 @@ class MainWindow(QMainWindow):
         (self.btn_fill if s.value("mode", FIT) == FILL else self.btn_fit).setChecked(True)
         self.cmb_bg.setCurrentIndex(max(0, self.cmb_bg.findData(s.value("background", BLUR))))
         self.cmb_res.setCurrentIndex(min(int(s.value("resolution", 0)), self.cmb_res.count() - 1))
-        self.ed_dir.setText(s.value("output_dir", str(Path.home() / "Vídeos")))
+        videos = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MoviesLocation)
+        self.ed_dir.setText(s.value("output_dir", videos or str(Path.home())))
         self.chk_subs.setChecked(s.value("subtitles", False, type=bool))
         self.sub_style = SubtitleStyle.from_json(s.value("subtitle_style"))
         self._on_output_changed()
