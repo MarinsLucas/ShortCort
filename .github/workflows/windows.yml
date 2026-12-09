@@ -1,5 +1,8 @@
 # Gera o pacote do Windows (somente CPU) e testa o executável gerado.
 # O resultado fica em "Artifacts" na página da execução (CortesVerticais-windows.zip).
+# Ao enviar uma tag "v*" (ex.: v1.0), cria também um Release público com o .zip
+# (só se o autoteste passar). Link fixo para a versão mais nova:
+#   https://github.com/<usuário>/<repo>/releases/latest/download/CortesVerticais-windows.zip
 name: Build Windows
 
 on:
@@ -7,6 +10,9 @@ on:
     branches: [windows]
     tags: ["v*"]
   workflow_dispatch:
+
+permissions:
+  contents: write   # necessário para criar o Release
 
 jobs:
   build:
@@ -72,3 +78,18 @@ jobs:
           name: selftest-log
           path: selftest.log
           if-no-files-found: ignore
+
+      - name: Publicar Release (somente em tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Cortes Verticais ${{ github.ref_name }} (Windows)
+          files: CortesVerticais-windows.zip
+          body: |
+            Versão para **Windows** (transcrição das legendas na CPU).
+
+            1. Baixe `CortesVerticais-windows.zip` abaixo e extraia.
+            2. Abra `CortesVerticais.exe`.
+
+            Se aparecer "O Windows protegeu o computador", clique em
+            *Mais informações → Executar assim mesmo* (o executável não é assinado).
