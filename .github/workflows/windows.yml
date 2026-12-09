@@ -83,7 +83,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: Cortes Verticais ${{ github.ref_name }} (Windows)
+          name: ShortCort ${{ github.ref_name }}
           files: CortesVerticais-windows.zip
           body: |
             Versão para **Windows** (transcrição das legendas na CPU).
