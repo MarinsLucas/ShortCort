@@ -1,6 +1,6 @@
 """Autoteste do programa (usado no build do Windows, onde não há quem teste à mão).
 
-Uso:  CortesVerticais --self-test RELATORIO.txt [--with-model]
+Uso:  ShortCort --self-test RELATORIO.txt [--with-model]
 
 Verifica: ffmpeg/ffprobe incluídos, renderização com legenda e fonte Roboto,
 abertura da janela com o player, e (com --with-model) o worker de transcrição
@@ -49,7 +49,7 @@ def run_selftest(argv: list[str]) -> int:
 
     log(f"Sistema: {sys.platform} · empacotado: {sysdeps.FROZEN} · GPU habilitada: {sysdeps.GPU_SUPPORTED}")
     log(f"ffmpeg: {sysdeps.FFMPEG}")
-    tmp = Path(tempfile.mkdtemp(prefix="cortes_selftest_"))
+    tmp = Path(tempfile.mkdtemp(prefix="shortcort_selftest_"))
     video = tmp / "teste com espaço.mp4"
 
     def ffmpeg_version():

@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Empacotamento com PyInstaller (pasta com executável).
-#   pyinstaller cortes.spec --noconfirm
+#   pyinstaller shortcort.spec --noconfirm
 # Se existir a pasta bin/ com ffmpeg(.exe) e ffprobe(.exe), eles vão junto.
 import sys
 from pathlib import Path
@@ -29,7 +29,7 @@ for extra in bin_dir.glob("LICENSE*"):
     datas.append((str(extra), "bin"))
 
 a = Analysis(
-    [str(ROOT / "cortes.py")],
+    [str(ROOT / "shortcort.py")],
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
@@ -49,8 +49,8 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="CortesVerticais",
+    name="ShortCort",
     console=False,
     upx=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="CortesVerticais")
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="ShortCort")

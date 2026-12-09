@@ -53,7 +53,7 @@ class SubtitleDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Estilo das legendas")
         self._render = render
-        self._tmp = Path(tempfile.mkdtemp(prefix="cortes_prev_"))
+        self._tmp = Path(tempfile.mkdtemp(prefix="shortcort_prev_"))
         self._frame: Path | None = None
         self._proc: QProcess | None = None
         self._pending = False

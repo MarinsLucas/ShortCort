@@ -34,7 +34,7 @@ WORKER_FLAG = "--transcribe-worker"
 # Sem janela de console piscando a cada chamada do ffmpeg (Windows).
 NO_WINDOW: dict = {"creationflags": subprocess.CREATE_NO_WINDOW} if IS_WINDOWS else {}
 
-GPU_SUPPORTED = IS_LINUX and not os.environ.get("CORTES_FORCE_CPU")  # força CPU p/ testes
+GPU_SUPPORTED = IS_LINUX and not os.environ.get("SHORTCORT_FORCE_CPU")  # força CPU p/ testes
 
 
 def _find_tool(name: str) -> str:

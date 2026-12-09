@@ -1,4 +1,4 @@
-# Cortes Verticais
+# ShortCort
 
 Programa para Linux que transforma trechos de um vídeo horizontal em vídeos
 verticais (shorts/reels/tiktok). Você abre um vídeo, marca na timeline onde
@@ -168,8 +168,8 @@ shorts/
 ├── PROJETO.md          este documento
 ├── run.sh / run.bat    inicia o programa a partir do código (Linux / Windows)
 ├── requirements.txt    dependências (CUDA só no Linux, via marcadores de sistema)
-├── cortes.py           ponto de entrada do executável (interface, worker, autoteste)
-├── cortes.spec         empacotamento com PyInstaller
+├── shortcort.py           ponto de entrada do executável (interface, worker, autoteste)
+├── shortcort.spec         empacotamento com PyInstaller
 ├── THIRD_PARTY_NOTICES.md  licenças de terceiros (ffmpeg, Qt, Roboto…)
 ├── .github/workflows/windows.yml  build automático do pacote do Windows
 └── shorts_app/
@@ -213,11 +213,11 @@ com CPU** (a GPU continua só no Linux):
 - A fonte Roboto vai junto do programa e é passada ao libass (`fontsdir`), para
   as legendas saírem iguais em qualquer sistema.
 - Pasta padrão de saída: a pasta de vídeos do sistema (`Vídeos`/`Videos`).
-- `CORTES_FORCE_CPU=1` força a CPU também no Linux (para testes).
-- Empacotamento: PyInstaller (`cortes.spec`) gera uma pasta com
-  `CortesVerticais.exe`, ffmpeg e dependências. O build roda no GitHub
+- `SHORTCORT_FORCE_CPU=1` força a CPU também no Linux (para testes).
+- Empacotamento: PyInstaller (`shortcort.spec`) gera uma pasta com
+  `ShortCort.exe`, ffmpeg e dependências. O build roda no GitHub
   Actions (`windows.yml`), que também executa
-  `CortesVerticais.exe --self-test LOG --with-model`: renderiza um vídeo com
+  `ShortCort.exe --self-test LOG --with-model`: renderiza um vídeo com
   legenda, abre a janela e transcreve com o modelo `tiny` na CPU.
 
 ## Próximos passos (ideias)

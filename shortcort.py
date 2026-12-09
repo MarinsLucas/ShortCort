@@ -1,9 +1,9 @@
 """Ponto de entrada do executável empacotado (PyInstaller).
 
-    CortesVerticais                     abre o programa
-    CortesVerticais video.mp4           abre o programa com um vídeo
-    CortesVerticais --transcribe-worker processo interno de transcrição
-    CortesVerticais --self-test LOG [--with-model]   verificação do pacote
+    ShortCort                     abre o programa
+    ShortCort video.mp4           abre o programa com um vídeo
+    ShortCort --transcribe-worker processo interno de transcrição
+    ShortCort --self-test LOG [--with-model]   verificação do pacote
 """
 import os
 import sys

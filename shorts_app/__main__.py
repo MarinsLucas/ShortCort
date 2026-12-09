@@ -11,7 +11,7 @@ from .sysdeps import FONTS_DIR
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("Cortes Verticais")
+    app.setApplicationName("ShortCort")
     # Fontes que acompanham o programa (aparecem na janela de estilo das legendas).
     for font in FONTS_DIR.glob("*.ttf"):
         QFontDatabase.addApplicationFont(str(font))

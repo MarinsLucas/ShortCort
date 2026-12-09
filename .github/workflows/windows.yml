@@ -1,8 +1,8 @@
 # Gera o pacote do Windows (somente CPU) e testa o executável gerado.
-# O resultado fica em "Artifacts" na página da execução (CortesVerticais-windows.zip).
+# O resultado fica em "Artifacts" na página da execução (ShortCort-windows.zip).
 # Ao enviar uma tag "v*" (ex.: v1.0), cria também um Release público com o .zip
 # (só se o autoteste passar). Link fixo para a versão mais nova:
-#   https://github.com/<usuário>/<repo>/releases/latest/download/CortesVerticais-windows.zip
+#   https://github.com/<usuário>/<repo>/releases/latest/download/ShortCort-windows.zip
 name: Build Windows
 
 on:
@@ -50,13 +50,13 @@ jobs:
           Get-ChildItem bin
 
       - name: Empacotar (PyInstaller)
-        run: pyinstaller cortes.spec --noconfirm
+        run: pyinstaller shortcort.spec --noconfirm
 
       - name: Autoteste do executável
         shell: pwsh
         run: |
           $log = Join-Path $PWD "selftest.log"
-          $p = Start-Process -FilePath "dist/CortesVerticais/CortesVerticais.exe" `
+          $p = Start-Process -FilePath "dist/ShortCort/ShortCort.exe" `
                  -ArgumentList "--self-test", "`"$log`"", "--with-model" -Wait -PassThru
           Get-Content $log
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
@@ -64,13 +64,13 @@ jobs:
       - name: Compactar
         shell: pwsh
         run: |
-          Copy-Item README.md dist/CortesVerticais/
-          Compress-Archive -Path dist/CortesVerticais -DestinationPath CortesVerticais-windows.zip
+          Copy-Item README.md dist/ShortCort/
+          Compress-Archive -Path dist/ShortCort -DestinationPath ShortCort-windows.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CortesVerticais-windows
-          path: CortesVerticais-windows.zip
+          name: ShortCort-windows
+          path: ShortCort-windows.zip
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -84,12 +84,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: ShortCort ${{ github.ref_name }}
-          files: CortesVerticais-windows.zip
+          files: ShortCort-windows.zip
           body: |
             Versão para **Windows** (transcrição das legendas na CPU).
 
-            1. Baixe `CortesVerticais-windows.zip` abaixo e extraia.
-            2. Abra `CortesVerticais.exe`.
+            1. Baixe `ShortCort-windows.zip` abaixo e extraia.
+            2. Abra `ShortCort.exe`.
 
             Se aparecer "O Windows protegeu o computador", clique em
             *Mais informações → Executar assim mesmo* (o executável não é assinado).

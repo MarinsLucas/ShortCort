@@ -1,4 +1,4 @@
-# Cortes Verticais
+# ShortCort
 
 Programa que corta trechos de um vídeo horizontal e os transforma em
 vídeos verticais (shorts/reels), com legendas automáticas opcionais.
@@ -9,8 +9,8 @@ corte (botão direito → *Editar legenda…*).
 
 ## Windows (pronto para usar)
 
-Baixe o `CortesVerticais-windows.zip` na página de
-[**Releases**](../../releases/latest), extraia e abra `CortesVerticais.exe`.
+Baixe o `ShortCort-windows.zip` na página de
+[**Releases**](../../releases/latest), extraia e abra `ShortCort.exe`.
 Não precisa instalar Python nem ffmpeg.
 
 - No Windows as legendas são transcritas **na CPU** (mais lento que na GPU).
@@ -35,7 +35,7 @@ legendas.
 O workflow `.github/workflows/windows.yml` roda num Windows do GitHub a cada push
 na branch `windows` (ou manualmente em *Actions → Build Windows → Run workflow*):
 instala as dependências, baixa o ffmpeg, empacota com PyInstaller
-(`cortes.spec`), roda o autoteste do executável e publica o `.zip`.
+(`shortcort.spec`), roda o autoteste do executável e publica o `.zip`.
 
 **Lançar uma versão** (cria o Release com o link público de download):
 

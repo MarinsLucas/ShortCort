@@ -52,10 +52,11 @@ def _label(text: str, name: str = "fieldLabel") -> QLabel:
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Cortes Verticais")
+        self.setWindowTitle("ShortCort")
         self.resize(1200, 820)
         self.setAcceptDrops(True)
-        self.settings = QSettings("cortes-verticais", "cortes-verticais")
+        self.settings = QSettings("shortcort", "shortcort")
+        self._migrate_old_settings()
         self.info: VideoInfo | None = None
 
         self.player = QMediaPlayer(self)
@@ -281,6 +282,14 @@ class MainWindow(QMainWindow):
         self.chk_subs.setChecked(s.value("subtitles", False, type=bool))
         self.sub_style = SubtitleStyle.from_json(s.value("subtitle_style"))
         self._on_output_changed()
+
+    def _migrate_old_settings(self) -> None:
+        """Copia as configurações do nome antigo do programa (Cortes Verticais), uma vez."""
+        if self.settings.allKeys():
+            return
+        old = QSettings("cortes-verticais", "cortes-verticais")
+        for key in old.allKeys():
+            self.settings.setValue(key, old.value(key))
 
     def _save_settings(self) -> None:
         s = self.settings
@@ -641,7 +650,7 @@ class MainWindow(QMainWindow):
             a = segments[i][0]
             start, end = spans[i]
             a.transcript = Transcript(start, end, [(s + start, e + start, t) for s, e, t in results.get(k, [])])
-        self._tmp_dir = Path(tempfile.mkdtemp(prefix="cortes_"))
+        self._tmp_dir = Path(tempfile.mkdtemp(prefix="shortcort_"))
         ass_files = []
         for i, ((a, b), st) in enumerate(zip(spans, settings)):
             tr = segments[i][0].transcript

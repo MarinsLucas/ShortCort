@@ -1,6 +1,6 @@
 # Componentes de terceiros
 
-O Cortes Verticais distribui (no pacote do Windows) ou usa os componentes abaixo.
+O ShortCort distribui (no pacote do Windows) ou usa os componentes abaixo.
 
 | Componente | Licença | Onde obter o código-fonte |
 |---|---|---|
